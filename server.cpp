@@ -30,7 +30,7 @@ const int BACKLOG = 5;
 const char* CHAT_FILE = "chat_server.txt";
 
 void log_msg(const string& msg) {
-    cout << "[SERVER]: " << msg << endl;
+    cout << msg << endl;
     ofstream outFile(CHAT_FILE, ios::app);
     if (outFile.is_open()) {
         outFile << "[SERVER] " << msg << endl;
@@ -83,6 +83,7 @@ int create_listening_socket() {
     }
 
     log_msg("Server is listening a port: " + to_string(SERVER_PORT));
+    log_msg("Waiting for a new client...");
     return sock;
 }
 
@@ -141,7 +142,7 @@ string recv_all_with_timeout(int sock, int timeout_sec) {
 }
 
 int main() {
-    setlocale(LC_ALL, "Russian");
+    setlocale(LC_ALL, "");
 
     ServerStatus state = ServerStatus::LISTENING;
     int listen_sock = -1;
@@ -151,7 +152,6 @@ int main() {
         switch (state) {
 
         case ServerStatus::LISTENING: {
-            log_msg("--- State: LISTENING ---");
             listen_sock = create_listening_socket();
             if (listen_sock < 0) {
                 log_msg("Failed to create a listening socket..");
@@ -164,13 +164,12 @@ int main() {
         }
 
         case ServerStatus::WAITING_CLIENT: {
-            log_msg("--- State: WAITING_CLIENT ---");
             sockaddr_in client_addr{};
             socklen_t client_len = sizeof(client_addr);
 
             client_sock = accept(listen_sock, (struct sockaddr*)&client_addr, &client_len);
             if (client_sock < 0) {
-                log_msg("accept error: " + string(strerror(errno)));
+                log_msg("Accept error: " + string(strerror(errno)));
                 state = ServerStatus::ERROR_HANDLING;
             }
             else {
@@ -183,7 +182,6 @@ int main() {
         }
 
         case ServerStatus::RECEIVING: {
-            log_msg("--- State: RECEIVING ---");
             string request = recv_all_with_timeout(client_sock, TIMEOUT_SEC);
 
             if (request.empty()) {
@@ -204,7 +202,7 @@ int main() {
                     }
                 }
                 else {
-                    if (send_all(client_sock, "echo: " + request)) {
+                    if (send_all(client_sock, request + " accepted!")) {
                         state = ServerStatus::RECEIVING;
                     }
                     else {
@@ -216,7 +214,6 @@ int main() {
         }
 
         case ServerStatus::SENDING_RESPONSE: {
-            log_msg("--- State: SENDING_RESPONSE ---");
             if (send_all(client_sock, "pong")) {
                 state = ServerStatus::RECEIVING;
             }
@@ -227,12 +224,11 @@ int main() {
         }
 
         case ServerStatus::ERROR_HANDLING: {
-            log_msg("--- State: ERROR_HANDLING ---");
             if (client_sock >= 0) {
                 close(client_sock);
                 client_sock = -1;
             }
-            log_msg("Return to waiting for a new client.");
+            log_msg("Waiting for a new client...");
             state = ServerStatus::WAITING_CLIENT;
             break;
         }
