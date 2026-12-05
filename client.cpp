@@ -171,7 +171,7 @@ int main() {
 
         case ClientStatus::SENDING_MESSAGE: {
             log_msg("--- State: SENDING_MESSAGE ---");
-            cout << "[CLIENT] Enter a message (ping / history / exit / gerror): ";
+            cout << "[CLIENT] Enter a message (ping / history / lhistory / exit / gerror / another message): ";
             string msg;
             if (!getline(cin, msg)) {
                 state = ClientStatus::DONE;
@@ -191,6 +191,10 @@ int main() {
                 else {
                     state = ClientStatus::ERROR_HANDLING;
                 }
+                break;
+            }
+            if (msg == "lhistory") {
+                show_local_history();
                 break;
             }
             if (msg == "gerror") {
@@ -217,7 +221,7 @@ int main() {
             }
             else if (last_was_ping) {
                 if (response == "pong") {
-                    log_msg("pong received — keep-alive succeed.");
+                    log_msg("pong received â€” keep-alive succeed.");
                     state = ClientStatus::SENDING_MESSAGE;
                 }
                 else {
