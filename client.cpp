@@ -27,11 +27,18 @@ const int SERVER_PORT = 8080;
 const char* SERVER_IP = "127.0.0.1";
 const int TIMEOUT_SEC = 30;
 const int MAX_RETRIES = 3;
-const int BUFFER_SIZE = 1024;
+const int BUFFER_SIZE = 8192;
 const char* CHAT_FILE = "chat_client.txt";
 
 void log_msg(const string& msg) {
-    cout << "[CLIENT]: " << msg << endl;
+    cout << msg << endl;
+    ofstream outFile(CHAT_FILE, ios::app);
+    if (outFile.is_open()) {
+        outFile << "[CLIENT] " << msg << endl;
+    }
+}
+
+void log_msg_file(const string& msg) {
     ofstream outFile(CHAT_FILE, ios::app);
     if (outFile.is_open()) {
         outFile << "[CLIENT] " << msg << endl;
@@ -41,11 +48,11 @@ void log_msg(const string& msg) {
 void show_local_history() {
     ifstream file(CHAT_FILE);
     if (!file.is_open()) {
-        cout << "[CLIENT]: Local history is empty." << endl;
+        cout << "Local history is empty." << endl;
         return;
     }
     string line;
-    cout << "===== LOCAL HISTORY =====" << endl;
+    cout << "===== LOCAL HISTORY =====" << endl << endl;
     while (getline(file, line)) {
         cout << line << endl;
     }
@@ -89,7 +96,7 @@ bool send_all(int sock, const string& msg) {
         }
         total += n;
     }
-    log_msg("Send: \"" + msg + "\" (" + to_string(total) + " bytes)");
+    log_msg_file("Send: \"" + msg + "\" (" + to_string(total) + " bytes)");
     return true;
 }
 
@@ -140,12 +147,12 @@ int main() {
     int sock = -1;
     int retry_count = 0;
     bool last_was_ping = false;
+    bool last_was_history = false;
 
     while (state != ClientStatus::DONE) {
         switch (state) {
 
         case ClientStatus::DISCONNECTED: {
-            log_msg("--- State: DISCONNECTED ---");
             if (retry_count >= MAX_RETRIES) {
                 log_msg("The number of attempts has been exceeded. Work is being terminated..");
                 state = ClientStatus::DONE;
@@ -156,7 +163,6 @@ int main() {
         }
 
         case ClientStatus::CONNECTING: {
-            log_msg("--- State: CONNECTING ---");
             sock = create_and_connect_socket();
             if (sock < 0) {
                 log_msg("Failed to connect. Transition to error state.");
@@ -170,8 +176,7 @@ int main() {
         }
 
         case ClientStatus::SENDING_MESSAGE: {
-            log_msg("--- State: SENDING_MESSAGE ---");
-            cout << "[CLIENT] Enter a message (ping / history / lhistory / exit / gerror / another message): ";
+            cout << "Enter a message: ";
             string msg;
             if (!getline(cin, msg)) {
                 state = ClientStatus::DONE;
@@ -180,11 +185,16 @@ int main() {
             if (msg.empty()) {
                 continue;
             }
+
+            last_was_ping = false;
+            last_was_history = false;
+
             if (msg == "exit") {
                 state = ClientStatus::DONE;
                 break;
             }
             if (msg == "history") {
+                last_was_history = true;
                 if (send_all(sock, "history")) {
                     state = ClientStatus::WAITING_RESPONSE;
                 }
@@ -212,7 +222,6 @@ int main() {
         }
 
         case ClientStatus::WAITING_RESPONSE: {
-            log_msg("--- State: WAITING_RESPONSE ---");
             string response = recv_all_with_timeout(sock, TIMEOUT_SEC);
 
             if (response.empty()) {
@@ -221,7 +230,7 @@ int main() {
             }
             else if (last_was_ping) {
                 if (response == "pong") {
-                    log_msg("pong received — keep-alive succeed.");
+                    log_msg("pong");
                     state = ClientStatus::SENDING_MESSAGE;
                 }
                 else {
@@ -229,15 +238,18 @@ int main() {
                     state = ClientStatus::ERROR_HANDLING;
                 }
             }
+            else if (last_was_history) {
+                cout << response << endl;
+                state = ClientStatus::SENDING_MESSAGE;
+            }
             else {
-                log_msg("Response: \"" + response + "\"");
+                log_msg(response);
                 state = ClientStatus::SENDING_MESSAGE;
             }
             break;
         }
 
         case ClientStatus::ERROR_HANDLING: {
-            log_msg("--- State: ERROR_HANDLING ---");
             if (sock >= 0) {
                 close(sock);
                 sock = -1;
